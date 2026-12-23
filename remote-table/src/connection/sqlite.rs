@@ -158,10 +158,14 @@ impl Connection for SqliteConnection {
         })?;
 
         let mut columns = Vec::with_capacity(remote_schema.fields.len());
-        for i in 0..batch.num_columns() {
-            let remote_type = remote_schema.fields[i].remote_type.clone();
+        for (i, field) in remote_schema
+            .fields
+            .iter()
+            .take(batch.num_columns())
+            .enumerate()
+        {
             let array = batch.column(i);
-            let column = literalize_array(literalizer.as_ref(), array, remote_type)?;
+            let column = literalize_array(literalizer.as_ref(), array, field.remote_type.clone())?;
             columns.push(column);
         }
 
