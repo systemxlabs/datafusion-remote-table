@@ -64,6 +64,13 @@ fn mdb_type_to_remote_type(data_type: odbc_api::DataType) -> DFResult<MdbType> {
         odbc_api::DataType::SmallInt => Ok(MdbType::SmallInt),
         odbc_api::DataType::Integer => Ok(MdbType::Integer),
         odbc_api::DataType::Real => Ok(MdbType::Real),
+        // MDBTools reports Access `Single` as SQL_FLOAT with a small column
+        // precision (4 for the Single column of the fixture), which odbc-api
+        // surfaces as `Float { precision }`. Like odbc-api's own buffer
+        // selection, a FLOAT with precision up to 24 is single precision;
+        // wider values are double precision.
+        odbc_api::DataType::Float { precision } if precision <= 24 => Ok(MdbType::Real),
+        odbc_api::DataType::Float { .. } => Ok(MdbType::Double),
         odbc_api::DataType::Double => Ok(MdbType::Double),
         odbc_api::DataType::Numeric { .. } | odbc_api::DataType::Decimal { .. } => {
             Ok(MdbType::Currency)
@@ -91,5 +98,30 @@ fn mdb_type_to_remote_type(data_type: odbc_api::DataType) -> DFResult<MdbType> {
         _ => Err(DataFusionError::Execution(format!(
             "Unsupported MDB type: {data_type:?}"
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn float_precision_selects_the_matching_mdb_type() {
+        assert!(matches!(
+            mdb_type_to_remote_type(odbc_api::DataType::Float { precision: 4 }),
+            Ok(MdbType::Real)
+        ));
+        assert!(matches!(
+            mdb_type_to_remote_type(odbc_api::DataType::Float { precision: 53 }),
+            Ok(MdbType::Double)
+        ));
+        assert!(matches!(
+            mdb_type_to_remote_type(odbc_api::DataType::Real),
+            Ok(MdbType::Real)
+        ));
+        assert!(matches!(
+            mdb_type_to_remote_type(odbc_api::DataType::Double),
+            Ok(MdbType::Double)
+        ));
     }
 }
